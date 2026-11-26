@@ -11,6 +11,8 @@ name: cad-viewer
 #   models/<project>/<name>.step     also works (STEP/IGES/FCStd pull the
 #                                    occt-import-js decoder from jsDelivr)
 #   models/<project>/preview.png     optional thumbnail on the index page
+#   models/<project>/drawings/       optional: sheet images (PNG/JPG/SVG, shown in
+#                                    name order on drawings.html) + PDFs (linked)
 #
 # Projects publish into it themselves (cabin-house: `make publish`). Nothing
 # else on the host is reachable, so adding a project = adding a directory,
@@ -28,7 +30,8 @@ name: cad-viewer
 services:
   cad-viewer:
     build: .
-    image: local/cad-viewer:o3dv-0.18.0
+    # Bump the suffix whenever site/ changes: a new tag forces the redeploy to rebuild.
+    image: local/cad-viewer:o3dv-0.18.0-r2
     container_name: cad-viewer
     restart: unless-stopped
     ports:

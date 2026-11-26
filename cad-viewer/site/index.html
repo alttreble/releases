@@ -31,7 +31,9 @@ async function list(path) {
     if (!dirs.length) { main.innerHTML = '<p class="muted">Nothing published yet.</p>'; return; }
     const cards = await Promise.all(dirs.map(async d => {
       const base = `models/${encodeURIComponent(d.name)}/`;
-      const files = (await list(base)).filter(f => f.type === "file");
+      const entries = await list(base);
+      const files = entries.filter(f => f.type === "file");
+      const hasDrawings = entries.some(f => f.type === "directory" && f.name === "drawings");
       const models = files.filter(f => VIEWABLE.test(f.name)).sort((a, b) => rank(a.name) - rank(b.name));
       const thumb = files.find(f => /^preview\.(png|jpe?g|webp)$/i.test(f.name));
       const updated = files.reduce((m, f) => Math.max(m, Date.parse(f.mtime)), 0);
@@ -39,8 +41,9 @@ async function list(path) {
         `<a href="viewer.html#${base}${encodeURIComponent(f.name)}">${esc(f.name)}</a>`).join(" · ");
       const img = thumb ? `<a href="viewer.html#${base}${encodeURIComponent(models[0]?.name || "")}">` +
         `<img src="${base}${encodeURIComponent(thumb.name)}?t=${updated}" alt=""></a>` : "";
+      const drawings = hasDrawings ? `<p><a href="drawings.html#${base}drawings/">Drawings</a> <span class="muted">(sheets + PDF)</span></p>` : "";
       return `<section class="card">${img}<h2>${esc(d.name)}</h2>` +
-        `<p>${links || '<span class="muted">no viewable files</span>'}</p>` +
+        `<p>${links || '<span class="muted">no viewable files</span>'}</p>` + drawings +
         `<p class="muted">updated ${updated ? new Date(updated).toLocaleString() : "?"}</p></section>`;
     }));
     main.innerHTML = cards.join("");

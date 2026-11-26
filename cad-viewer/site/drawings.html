@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<meta name="robots" content="noindex, nofollow">
+<title>Drawings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a href="./">← models</a>
+  <span id="name"></span>
+  <button id="reload" title="Reload the latest published drawings">Reload</button>
+</header>
+<div id="docs"></div>
+<main id="sheets" class="sheets"><p class="muted">Loading…</p></main>
+<script>
+// URL form: drawings.html#models/<project>/drawings/  -- same-origin /models/ only.
+// Shows every sheet image (PNG/JPG/SVG) in that directory, sorted by name, and
+// links every PDF. Images rather than an embedded PDF: Android Chrome cannot
+// show a PDF inside a page, and a phone is the main client.
+const path = decodeURIComponent(location.hash.slice(1));
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SHEET = /\.(png|jpe?g|webp|svg)$/i;
+document.getElementById("name").textContent =
+  path.replace(/^models\//, "").replace(/\/drawings\/?$/, "") + " · drawings";
+
+async function load() {
+  const main = document.getElementById("sheets");
+  const docs = document.getElementById("docs");
+  if (!/^models\/[^/]+\/drawings\/?$/.test(path) || path.includes("..")) {
+    main.innerHTML = '<p class="error">No drawings selected.</p>';
+    return;
+  }
+  const base = path.endsWith("/") ? path : path + "/";
+  try {
+    const r = await fetch(base, {cache: "no-store"});
+    if (!r.ok) throw new Error(`${base}: ${r.status}`);
+    const files = (await r.json()).filter(f => f.type === "file")
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    const url = f => `${base}${encodeURIComponent(f.name)}?t=${Date.parse(f.mtime)}`;
+    const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
+    docs.innerHTML = pdfs.length
+      ? `<p class="docs">PDF (print, A3): ${pdfs.map(f =>
+          `<a href="${url(f)}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(" · ")}</p>`
+      : "";
+    const sheets = files.filter(f => SHEET.test(f.name));
+    main.innerHTML = sheets.length
+      ? sheets.map(f => `<figure class="sheet"><a href="${url(f)}" target="_blank" rel="noopener">` +
+          `<img src="${url(f)}" alt="${esc(f.name)}" loading="lazy"></a>` +
+          `<figcaption>${esc(f.name.replace(SHEET, ""))} <span class="muted">· ` +
+          `${new Date(Date.parse(f.mtime)).toLocaleString()}</span></figcaption></figure>`).join("")
+      : '<p class="muted">No sheets published.</p>';
+  } catch (e) {
+    main.innerHTML = `<p class="error">${esc(String(e))}</p>`;
+  }
+}
+document.getElementById("reload").onclick = load;
+window.addEventListener("hashchange", () => location.reload());
+load();
+</script>
+</body>
+</html>
