@@ -1,0 +1,49 @@
+name: cad-viewer
+
+# Read-only, authenticated browser viewer for CAD models -- https://cad.tedraykov.me
+# Git-backed Portainer stack (see CLAUDE.md for the id). The image is built from
+# this directory: nginx + the pinned Online 3D Viewer engine + site/.
+#
+# WHAT IS VISIBLE is exactly the contents of /opt/stacks/cad-viewer/models on
+# VM 100, mounted read-only. One subdirectory per project:
+#
+#   models/<project>/<name>.glb      preferred: loads locally, fast on a phone
+#   models/<project>/<name>.step     also works (STEP/IGES/FCStd pull the
+#                                    occt-import-js decoder from jsDelivr)
+#   models/<project>/preview.png     optional thumbnail on the index page
+#
+# Projects publish into it themselves (cabin-house: `make publish`). Nothing
+# else on the host is reachable, so adding a project = adding a directory,
+# and unpublishing = deleting it.
+#
+# AUTH: HTTP basic auth in nginx itself, against /opt/stacks/cad-viewer/htpasswd
+# (bcrypt; not in this public repo). Plaintext credentials are in
+# /opt/stacks/cad-viewer/.admin-credentials (mode 600). Add a user with:
+#   docker run --rm httpd:2.4-alpine htpasswd -nbB <user> '<password>' \
+#     >> /opt/stacks/cad-viewer/htpasswd
+# nginx re-reads the file per request; no restart needed.
+#
+# Routing: VM 100 Traefik file provider (homelab.yml -> http://192.168.1.100:8091).
+
+services:
+  cad-viewer:
+    build: .
+    image: local/cad-viewer:o3dv-0.18.0
+    container_name: cad-viewer
+    restart: unless-stopped
+    ports:
+      - "8091:80"
+    volumes:
+      - /opt/stacks/cad-viewer/models:/usr/share/nginx/html/models:ro
+      - /opt/stacks/cad-viewer/htpasswd:/etc/nginx/htpasswd:ro
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    mem_limit: 64m

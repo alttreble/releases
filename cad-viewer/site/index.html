@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<meta name="robots" content="noindex, nofollow">
+<title>CAD models</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>CAD models</h1></header>
+<main id="projects"><p class="muted">Loading…</p></main>
+<script>
+// Projects are the directories under /models/ (nginx JSON autoindex).
+const VIEWABLE = /\.(glb|gltf|step|stp|iges|igs|fcstd|stl|obj|3dm|ifc|3mf|ply|off)$/i;
+const RANK = ["glb", "gltf", "fcstd", "step", "stp"];  // preferred default first
+const rank = n => { const i = RANK.indexOf(n.split(".").pop().toLowerCase()); return i < 0 ? 99 : i; };
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function list(path) {
+  const r = await fetch(path, {cache: "no-store"});
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+
+(async () => {
+  const main = document.getElementById("projects");
+  try {
+    const dirs = (await list("models/")).filter(e => e.type === "directory");
+    if (!dirs.length) { main.innerHTML = '<p class="muted">Nothing published yet.</p>'; return; }
+    const cards = await Promise.all(dirs.map(async d => {
+      const base = `models/${encodeURIComponent(d.name)}/`;
+      const files = (await list(base)).filter(f => f.type === "file");
+      const models = files.filter(f => VIEWABLE.test(f.name)).sort((a, b) => rank(a.name) - rank(b.name));
+      const thumb = files.find(f => /^preview\.(png|jpe?g|webp)$/i.test(f.name));
+      const updated = files.reduce((m, f) => Math.max(m, Date.parse(f.mtime)), 0);
+      const links = models.map(f =>
+        `<a href="viewer.html#${base}${encodeURIComponent(f.name)}">${esc(f.name)}</a>`).join(" · ");
+      const img = thumb ? `<a href="viewer.html#${base}${encodeURIComponent(models[0]?.name || "")}">` +
+        `<img src="${base}${encodeURIComponent(thumb.name)}?t=${updated}" alt=""></a>` : "";
+      return `<section class="card">${img}<h2>${esc(d.name)}</h2>` +
+        `<p>${links || '<span class="muted">no viewable files</span>'}</p>` +
+        `<p class="muted">updated ${updated ? new Date(updated).toLocaleString() : "?"}</p></section>`;
+    }));
+    main.innerHTML = cards.join("");
+  } catch (e) {
+    main.innerHTML = `<p class="error">${esc(String(e))}</p>`;
+  }
+})();
+</script>
+</body>
+</html>

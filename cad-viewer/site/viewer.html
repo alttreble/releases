@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<meta name="robots" content="noindex, nofollow">
+<title>CAD viewer</title>
+<link rel="stylesheet" href="style.css">
+<script src="o3dv/o3dv.min.js"></script>
+</head>
+<body class="viewer">
+<header>
+  <a href="./">← models</a>
+  <span id="name"></span>
+  <button id="reload" title="Reload the latest published file">Reload</button>
+</header>
+<div id="view"></div>
+<script>
+// URL form: viewer.html#models/<project>/<file>  -- only same-origin /models/ paths.
+const path = decodeURIComponent(location.hash.slice(1));
+const view = document.getElementById("view");
+document.getElementById("name").textContent = path.replace(/^models\//, "");
+
+let viewer = null;
+function load() {
+  if (!/^models\/[^/]+\/[^/]+$/.test(path) || path.includes("..")) {
+    view.innerHTML = '<p class="error">No model selected.</p>';
+    return;
+  }
+  view.innerHTML = "";
+  viewer = new OV.EmbeddedViewer(view, {
+    backgroundColor: new OV.RGBAColor(245, 245, 245, 255),
+    defaultColor: new OV.RGBColor(215, 185, 142),
+    edgeSettings: new OV.EdgeSettings(true, new OV.RGBColor(60, 60, 60), 30),
+    onModelLoaded: () => {
+      // CAD formats are Z-up; the viewer assumes Y-up (right for glTF/OBJ).
+      if (/\.(step|stp|iges|igs|fcstd)$/i.test(path)) {
+        const v = viewer.GetViewer();
+        v.SetUpVector(OV.Direction.Z, false);
+        v.FitSphereToWindow(v.GetBoundingSphere(() => true), false);
+      }
+    },
+  });
+  // Cache-bust so a fresh `make publish` shows up on Reload.
+  viewer.LoadModelFromUrlList([`${path}?t=${Date.now()}`]);
+}
+document.getElementById("reload").onclick = load;
+window.addEventListener("hashchange", () => location.reload());
+load();
+</script>
+</body>
+</html>
