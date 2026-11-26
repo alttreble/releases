@@ -116,6 +116,7 @@ consumer edits.
 | `minio` | **live on VM 100** | S3 object storage. Git-backed Portainer stack 11. |
 | `n8n` | **live on VM 100** | Git-backed Portainer stack 12. |
 | `esphome` | **live on VM 100** | Device builder for the voice satellite. Git-backed Portainer stack 14. Host networking, LAN only. |
+| `cad-viewer` | **live on VM 100** | Read-only browser viewer for CAD models at `cad.tedraykov.me` (added 2026-11-26). Git-backed Portainer stack **16**, image **built from this directory** (nginx + pinned Online 3D Viewer). `:8091`. Serves only `/opt/stacks/cad-viewer/models` (ro); basic auth in nginx itself. |
 | `excalidraw` | live on **VM 200** | **Dokploy-managed, git-sourced from this repo.** Container/data are named `excalidash`. |
 | `minecraft` `monitoring` `plex` | **dormant** | not deployed. Data still at `/mnt/archive/config/*` and `/mnt/archive/data/*` if wanted. |
 
@@ -148,6 +149,7 @@ then redeploy and the change lands. Verified against the Portainer API on
 | **12** | **n8n** | **git-backed** → `n8n/docker-compose.yml` |
 | **13** | **immich** | **git-backed** → `immich/docker-compose.yml` |
 | **14** | **esphome** | **git-backed** → `esphome/docker-compose.yml` |
+| **16** | **cad-viewer** | **git-backed** → `cad-viewer/docker-compose.yml` (has a `build:`) |
 | 6 | traefik | standalone editor stack |
 | 10 | beszel | standalone editor stack |
 
@@ -434,7 +436,17 @@ blocked.
 
 ## Staged but not public
 
-Nothing. As of 2026-08-29 **every service is public over HTTPS** — `minio`,
+- **`cad.tedraykov.me`** (cad-viewer, added 2026-11-26) — VM 100 route only,
+  **no DMZ hole for 8091 yet**, so it works on the LAN via AdGuard but not from
+  outside. Authenticated regardless: nginx enforces basic auth on every path
+  (`/opt/stacks/cad-viewer/htpasswd`, bcrypt; plaintext in
+  `.admin-credentials`, mode 600), so the DMZ path can be added with the usual
+  three pieces and no extra auth layer. Only `/healthz` is open.
+  **What it exposes is exactly `/opt/stacks/cad-viewer/models/<project>/`** —
+  projects copy their exports in (`cabin-house`: `make publish`). Route backup:
+  `homelab.yml.bak-precadviewer`.
+
+Otherwise nothing. As of 2026-08-29 **every service is public over HTTPS** — `minio`,
 `minio-console`, `n8n` and `beszel` were added to the DMZ path with the same
 three-piece pattern, and all hold valid certificates.
 
