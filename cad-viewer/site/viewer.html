@@ -13,9 +13,16 @@
 <header>
   <a href="./">← models</a>
   <span id="name"></span>
+  <button id="layers-btn" hidden title="Show / hide construction layers">Layers</button>
   <button id="reload" title="Reload the latest published file">Reload</button>
 </header>
-<div id="view"></div>
+<div id="stage">
+  <div id="view"></div>
+  <aside id="layers" hidden>
+    <div class="presets"></div>
+    <div class="list"></div>
+  </aside>
+</div>
 <script>
 // URL form: viewer.html#models/<project>/<file>  -- only same-origin /models/ paths.
 const path = decodeURIComponent(location.hash.slice(1));
@@ -23,6 +30,64 @@ const view = document.getElementById("view");
 document.getElementById("name").textContent = path.replace(/^models\//, "");
 
 let viewer = null;
+// ---- Layers panel ------------------------------------------------------------
+// A model opts in by naming its meshes "<layer> | <part>". An optional sidecar
+// <model>.layers.json gives the layer order and presets:
+//   {"layers": ["Roof", ...], "presets": {"Framing": ["Roof", ...hidden layers]}}
+// Hidden layers persist per model across Reload.
+const panel = document.getElementById("layers");
+const layersBtn = document.getElementById("layers-btn");
+const store = "layers:" + path;
+let hidden = new Set(JSON.parse(sessionStorage.getItem(store) || "[]"));
+
+function layerOf(ud) {
+  const n = ud.originalMeshInstance.GetMesh().GetName() || "";
+  const i = n.indexOf(" | ");
+  return i < 0 ? null : n.slice(0, i);
+}
+function applyLayers() {
+  sessionStorage.setItem(store, JSON.stringify([...hidden]));
+  viewer.GetViewer().SetMeshesVisibility(ud => !hidden.has(layerOf(ud)));
+  panel.querySelectorAll("input").forEach(c => { c.checked = !hidden.has(c.value); });
+}
+async function setupLayers() {
+  const found = [];
+  viewer.GetViewer().SetMeshesVisibility(ud => {        // enumerate: collect layer names
+    const l = layerOf(ud);
+    if (l !== null && !found.includes(l)) found.push(l);
+    return true;
+  });
+  if (!found.length) return;
+  let cfg = {layers: found, presets: {}};
+  try {
+    const r = await fetch(path.replace(/\.[^.]+$/, ".layers.json") + `?t=${Date.now()}`, {cache: "no-store"});
+    if (r.ok) cfg = Object.assign(cfg, await r.json());
+  } catch (e) { /* no sidecar: layers in model order, no presets */ }
+  const order = cfg.layers.filter(l => found.includes(l)).concat(found.filter(l => !cfg.layers.includes(l)));
+  const pre = panel.querySelector(".presets");
+  pre.innerHTML = "";
+  for (const [name, hide] of Object.entries(cfg.presets)) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = () => { hidden = new Set(hide); applyLayers(); };
+    pre.appendChild(b);
+  }
+  const list = panel.querySelector(".list");
+  list.innerHTML = "";
+  for (const l of order) {
+    const lab = document.createElement("label");
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.value = l;
+    c.onchange = () => { c.checked ? hidden.delete(l) : hidden.add(l); applyLayers(); };
+    lab.append(c, " " + l);
+    list.appendChild(lab);
+  }
+  layersBtn.hidden = false;
+  applyLayers();
+}
+layersBtn.onclick = () => { panel.hidden = !panel.hidden; };
+
 function load() {
   if (!/^models\/[^/]+\/[^/]+$/.test(path) || path.includes("..")) {
     view.innerHTML = '<p class="error">No model selected.</p>';
@@ -40,6 +105,7 @@ function load() {
         v.SetUpVector(OV.Direction.Z, false);
         v.FitSphereToWindow(v.GetBoundingSphere(() => true), false);
       }
+      setupLayers();
     },
   });
   // Cache-bust so a fresh `make publish` shows up on Reload.
