@@ -88,6 +88,90 @@ async function setupLayers() {
 }
 layersBtn.onclick = () => { panel.hidden = !panel.hidden; };
 
+// ---- Orbit around the point you grab ------------------------------------------
+// The engine orbits around a fixed camera centre, which is rarely where you are
+// looking. Here a one-finger drag (or left-mouse drag) orbits around the model
+// point under the finger/cursor at touch-down, so that point stays put on the
+// screen. Nothing hit (background): orbit around the current centre. Pinch,
+// two-finger pan, right/middle-mouse pan and the wheel stay with the engine.
+// Listeners sit on #view in the capture phase, so they run before the canvas'.
+const DEG = Math.PI / 180, SPEED = 0.5;            // same feel as the engine's orbit
+const pivotMark = document.createElement("div");
+pivotMark.className = "pivot";
+pivotMark.hidden = true;
+let grab = null;                                    // {pivot, last}
+
+function sub(a, b) { return new OV.Coord3D(a.x - b.x, a.y - b.y, a.z - b.z); }
+function cross(a, b) { return new OV.Coord3D(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+function angle(a, b) {
+  const c = (a.x * b.x + a.y * b.y + a.z * b.z) /
+            (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z));
+  return Math.acos(Math.max(-1, Math.min(1, c)));
+}
+function canvasPos(v, cx, cy) {
+  const r = v.GetCanvas().getBoundingClientRect();
+  return {x: cx - r.left, y: cy - r.top};
+}
+function startGrab(cx, cy) {
+  const v = viewer.GetViewer();
+  const p = canvasPos(v, cx, cy);
+  const hit = v.GetMeshIntersectionUnderMouse(OV.IntersectionMode.MeshOnly, new OV.Coord2D(p.x, p.y));
+  const pivot = hit ? new OV.Coord3D(hit.point.x, hit.point.y, hit.point.z) : v.GetCamera().center.Clone();
+  grab = {pivot, last: p};
+  pivotMark.style.left = p.x + "px";
+  pivotMark.style.top = p.y + "px";
+  pivotMark.hidden = !hit;
+}
+function dragGrab(cx, cy) {
+  const v = viewer.GetViewer();
+  const p = canvasPos(v, cx, cy);
+  const dx = p.x - grab.last.x, dy = p.y - grab.last.y;
+  grab.last = p;
+  const cam = v.GetCamera().Clone();
+  const dir = sub(cam.center, cam.eye).Normalize();
+  const right = cross(dir, cam.up).Normalize();
+  const pitch = dy * SPEED * DEG, yaw = dx * SPEED * DEG;
+  const a = angle(dir, cam.up) + pitch;              // don't flip over the top / bottom
+  if (a > 0.02 && a < Math.PI - 0.02) {
+    cam.eye.Rotate(right, -pitch, grab.pivot);
+    cam.center.Rotate(right, -pitch, grab.pivot);
+  }
+  cam.eye.Rotate(cam.up, -yaw, grab.pivot);
+  cam.center.Rotate(cam.up, -yaw, grab.pivot);
+  v.SetCamera(cam);
+}
+function endGrab() { grab = null; pivotMark.hidden = true; }
+
+function setupPivotOrbit() {
+  if (view.dataset.pivot) return;                    // listeners survive Reload (same #view)
+  view.dataset.pivot = "1";
+  view.addEventListener("touchstart", e => {
+    if (!viewer) return;
+    if (e.touches.length === 1) startGrab(e.touches[0].clientX, e.touches[0].clientY);
+    else endGrab();                                  // 2 fingers: the engine pans / zooms
+  }, {capture: true, passive: true});
+  view.addEventListener("touchmove", e => {
+    if (!grab || e.touches.length !== 1) return;
+    e.stopPropagation();
+    e.preventDefault();
+    dragGrab(e.touches[0].clientX, e.touches[0].clientY);
+  }, {capture: true, passive: false});
+  view.addEventListener("touchend", e => { if (e.touches.length === 0) endGrab(); }, {capture: true, passive: true});
+  view.addEventListener("touchcancel", endGrab, {capture: true, passive: true});
+  view.addEventListener("mousedown", e => {
+    if (!viewer || e.button !== 0) return;
+    e.stopPropagation();                             // the engine never starts its own orbit
+    e.preventDefault();
+    startGrab(e.clientX, e.clientY);
+  }, {capture: true});
+  document.addEventListener("mousemove", e => {
+    if (!grab || !(e.buttons & 1)) return;
+    e.stopPropagation();
+    dragGrab(e.clientX, e.clientY);
+  }, {capture: true});
+  document.addEventListener("mouseup", e => { if (e.button === 0) endGrab(); }, {capture: true});
+}
+
 function load() {
   if (!/^models\/[^/]+\/[^/]+$/.test(path) || path.includes("..")) {
     view.innerHTML = '<p class="error">No model selected.</p>';
@@ -106,6 +190,8 @@ function load() {
         v.FitSphereToWindow(v.GetBoundingSphere(() => true), false);
       }
       setupLayers();
+      setupPivotOrbit();
+      view.appendChild(pivotMark);
     },
   });
   // Cache-bust so a fresh `make publish` shows up on Reload.

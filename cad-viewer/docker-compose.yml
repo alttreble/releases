@@ -33,7 +33,7 @@ services:
   cad-viewer:
     build: .
     # Bump the suffix whenever site/ changes: a new tag forces the redeploy to rebuild.
-    image: local/cad-viewer:o3dv-0.18.0-r3
+    image: local/cad-viewer:o3dv-0.18.0-r4
     container_name: cad-viewer
     restart: unless-stopped
     ports:

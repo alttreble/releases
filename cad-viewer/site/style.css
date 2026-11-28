@@ -34,3 +34,7 @@ main.sheets { grid-template-columns: 1fr; max-width: 1400px; margin: 0 auto; }
 .sheet img { width: 100%; height: auto; display: block; }
 .sheet figcaption { padding: .4rem .2rem 0; font-weight: 600; }
 .sheet figcaption .muted { font-weight: normal; }
+/* viewer.html: marker at the point you orbit around while dragging */
+.pivot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  border: 2px solid #1a5fb4; background: rgba(26,95,180,.25); pointer-events: none; z-index: 5; }
+.pivot[hidden] { display: none; }
