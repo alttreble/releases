@@ -15,8 +15,9 @@ name: home
 # qbittorrent:8084 by name (entered in the app under Settings -> Media services).
 # Postgres stays on the stack's own network.
 #
-# Routing: Traefik labels for VM 100. The published port 8092 is for the public
-# path through the DMZ Traefik on VM 200.
+# Routing: VM 100 Traefik file provider (homelab.yml -> http://192.168.1.100:8092);
+# the running Traefik has no docker provider, so labels would do nothing. The DMZ
+# Traefik on VM 200 uses the same address for the public path.
 
 services:
   db:
@@ -65,13 +66,6 @@ services:
       - /opt/stacks/home/secrets:/secrets:ro # optional instagram cookies.txt
     ports:
       - "8092:8080"
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=proxy
-      - traefik.http.routers.home.rule=Host(`home.tedraykov.me`)
-      - traefik.http.routers.home.entrypoints=websecure
-      - traefik.http.routers.home.tls=true
-      - traefik.http.services.home.loadbalancer.server.port=8080
     networks:
       default:
       proxy:
