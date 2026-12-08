@@ -1,0 +1,96 @@
+name: home
+
+# Household app (chores, recipes, shopping, media) -- https://home.tedraykov.me
+# Git-backed Portainer stack. Moved from Dokploy on VM 200.
+#
+# IMAGE: the source repo (tedraykov/home) is private, so the image is built on
+# VM 100 and never pulled. To release a new version:
+#   git clone/pull tedraykov/home, then
+#   docker build -t local/home:$(git rev-parse --short HEAD) .
+# set the tag below, push this file and redeploy the stack.
+#
+# SECRETS are Portainer stack variables (this repo is public).
+#
+# NETWORKS: the server is on `proxy` so it reaches radarr:7878, sonarr:8989 and
+# qbittorrent:8084 by name (entered in the app under Settings -> Media services).
+# Postgres stays on the stack's own network.
+#
+# Routing: Traefik labels for VM 100. The published port 8092 is for the public
+# path through the DMZ Traefik on VM 200.
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: home-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: home
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: home
+    volumes:
+      - /opt/stacks/home/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U home"]
+      interval: 5s
+      retries: 10
+    networks:
+      default:
+
+  server:
+    image: local/home:ff0fe9d
+    pull_policy: never
+    container_name: home
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://home:${POSTGRES_PASSWORD}@db:5432/home?sslmode=disable
+      REGISTRATION_SECRET: ${REGISTRATION_SECRET:?set REGISTRATION_SECRET}
+      PUBLIC_URL: https://home.tedraykov.me
+      VAPID_SUBJECT: https://home.tedraykov.me
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      TZ: Europe/Sofia
+      REMINDER_HOUR: ${REMINDER_HOUR:-9}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      TRANSCRIBE_URL: ${TRANSCRIBE_URL:-}
+      TRANSCRIBE_API_KEY: ${TRANSCRIBE_API_KEY:-}
+      TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-}
+      YTDLP_COOKIES: ${YTDLP_COOKIES:-}
+    volumes:
+      - /opt/stacks/home/secrets:/secrets:ro # optional instagram cookies.txt
+    ports:
+      - "8092:8080"
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.home.rule=Host(`home.tedraykov.me`)
+      - traefik.http.routers.home.entrypoints=websecure
+      - traefik.http.routers.home.tls=true
+      - traefik.http.services.home.loadbalancer.server.port=8080
+    networks:
+      default:
+      proxy:
+
+  # Optional speech-to-text: set COMPOSE_PROFILES=whisper and
+  # TRANSCRIBE_URL=http://whisper:8000/v1/audio/transcriptions
+  whisper:
+    profiles: ["whisper"]
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface
+    networks:
+      default:
+
+volumes:
+  whisper-cache:
+
+networks:
+  proxy:
+    name: proxy
+    external: true
