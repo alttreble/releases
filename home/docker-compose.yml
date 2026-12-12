@@ -37,7 +37,7 @@ services:
       default:
 
   server:
-    image: ghcr.io/tedraykov/home:21d79e2
+    image: ghcr.io/tedraykov/home:cac1a0a
     container_name: home
     restart: unless-stopped
     depends_on:
