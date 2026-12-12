@@ -38,7 +38,7 @@ services:
       default:
 
   server:
-    image: local/home:ff0fe9d
+    image: local/home:59eee71
     pull_policy: never
     container_name: home
     restart: unless-stopped
