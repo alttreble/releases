@@ -3,11 +3,10 @@ name: home
 # Household app (chores, recipes, shopping, media) -- https://home.tedraykov.me
 # Git-backed Portainer stack. Moved from Dokploy on VM 200.
 #
-# IMAGE: the source repo (tedraykov/home) is private, so the image is built on
-# VM 100 and never pulled. To release a new version:
-#   git clone/pull tedraykov/home, then
-#   docker build -t local/home:$(git rev-parse --short HEAD) .
-# set the tag below, push this file and redeploy the stack.
+# IMAGE: built by GitHub Actions in tedraykov/home on every push to main and
+# pushed to the private ghcr.io/tedraykov/home:<short-sha>. Portainer pulls it
+# with the `ghcr` registry credential. To release: set the tag below, push this
+# file and redeploy the stack. See RELEASING.md.
 #
 # SECRETS are Portainer stack variables (this repo is public).
 #
@@ -38,8 +37,7 @@ services:
       default:
 
   server:
-    image: local/home:59eee71
-    pull_policy: never
+    image: ghcr.io/tedraykov/home:21d79e2
     container_name: home
     restart: unless-stopped
     depends_on:

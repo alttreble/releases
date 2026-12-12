@@ -32,13 +32,13 @@ green. Find the SHA with `git rev-parse --short=7 HEAD` in the home repo.
 
 ## One-time setup (before the first GHCR release)
 
-- Portainer, Registries: add GitHub Container Registry with a GitHub token that
+- Done: Portainer has a `ghcr` registry with a `read:packages` token.
   has only `read:packages`, so VM 100 can pull the private image.
 - In `home/docker-compose.yml`, change `server.image` from `local/home:<sha>` to
   the `ghcr.io/tedraykov/home:<sha>` form and **remove `pull_policy: never`**,
   otherwise Portainer will not pull.
 
-## Until that is done: the manual local build
+## Fallback: the manual local build
 
 Releases so far were built on VM 100 from a checkout of the home repo:
 
